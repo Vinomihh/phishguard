@@ -1,0 +1,22 @@
+# Archives et binaires
+*.zip
+*.tar.gz
+
+# Modèles entraînés (peuvent être lourds)
+*.pkl
+*.joblib
+
+# Jupyter
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+
+# Streamlit
+.streamlit/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
