@@ -6,7 +6,7 @@ PhishGuard - Partie Data Engineer : pipeline PySpark
   1. Ingestion   : lecture du CSV brut (data/phishing_uci.csv)
   2. Contrôle    : schéma, valeurs manquantes, valeurs hors {-1, 0, 1}, doublons
   3. Préparation : cible -1/1 -> 0/1 (1 = phishing), suppression des doublons
-  4. Découpage   : train/test stratifié 80/20
+  4. Découpage   : train/test stratifié 80/20, reproductible (empreinte de chaque site)
   5. Stockage    : Parquet dans data/processed/ + rapport qualité JSON
 
 Prérequis : pip install pyspark   (et Java 17 installé)
@@ -17,7 +17,7 @@ le script enregistre automatiquement les Parquet avec pandas (pyarrow).
 import os
 import json
 import shutil
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession, Window, functions as F
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, ".."))
@@ -50,17 +50,23 @@ def main():
                 .withColumn("label", (F.col("Result") == CODE_PHISHING).cast("int"))
                 .drop("Result"))
 
-    # 4. Découpage stratifié 80/20 (même proportion de phishing dans les deux parts)
-    propre = propre.withColumn("_id", F.monotonically_increasing_id())
-    train = propre.sampleBy("label", fractions={0: 0.8, 1: 0.8}, seed=42)
-    test = propre.join(train.select("_id"), on="_id", how="left_anti")
-    train, test = train.drop("_id"), test.drop("_id")
+    # 4. Découpage stratifié 80/20, reproductible sur n'importe quelle machine :
+    #    chaque site reçoit une empreinte (hash) calculée à partir de ses 30 valeurs ;
+    #    dans chaque classe, on trie par empreinte et 1 site sur 5 va dans le test.
+    #    Même part de phishing dans les deux jeux, et toujours les mêmes sites.
+    w = Window.partitionBy("label").orderBy("_h")
+    propre = (propre.withColumn("_h", F.xxhash64(*features))
+                    .withColumn("_rang", F.row_number().over(w)))
+    test = propre.filter(F.col("_rang") % 5 == 0)
+    train = propre.filter(F.col("_rang") % 5 != 0)
+    train = train.orderBy("_h").drop("_h", "_rang")
+    test = test.orderBy("_h").drop("_h", "_rang")
 
-    # 5. Stockage Parquet
+    # 5. Stockage Parquet (lu ensuite par le Data Scientist et par Spark MLlib)
     for nom, d in (("train", train), ("test", test)):
         chemin = os.path.join(SORTIE, f"{nom}.parquet")
         try:
-            d.write.mode("overwrite").parquet(chemin)
+            d.coalesce(1).write.mode("overwrite").parquet(chemin)
         except Exception:
             # Windows sans winutils.exe : on écrit le même Parquet avec pandas
             shutil.rmtree(chemin, ignore_errors=True)

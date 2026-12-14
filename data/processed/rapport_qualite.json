@@ -5,8 +5,8 @@
   "variables": 30,
   "valeurs_manquantes": 0,
   "valeurs_hors_domaine": 0,
-  "train": 4731,
-  "test": 1118,
-  "taux_phishing_train": 0.5145,
-  "taux_phishing_test": 0.5233
+  "train": 4680,
+  "test": 1169,
+  "taux_phishing_train": 0.5162,
+  "taux_phishing_test": 0.5158
 }

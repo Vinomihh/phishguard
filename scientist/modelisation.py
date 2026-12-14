@@ -6,9 +6,14 @@ Comparaison de 4 modèles, réglage du meilleur, évaluation et export du modèl
 Lancer : python modelisation.py   (ou cellule par cellule dans Spyder)
 Prérequis : pip install scikit-learn xgboost matplotlib seaborn joblib
 
-Point important : le dataset contient environ 5 200 lignes en double (47 %).
-On les supprime AVANT de découper train/test, sinon le même site se retrouve
-dans le train et dans le test et les scores sont gonflés artificiellement.
+Données : le Data Scientist part des fichiers préparés par le Data Engineer
+(data/processed/train.parquet et test.parquet : doublons supprimés, cible 0/1,
+découpage 80/20 stratifié et reproductible). Si ces fichiers sont absents,
+lancer d'abord engineer/pipeline_spark.py.
+
+Seuil de décision : dans un SOC, rater un phishing coûte plus cher qu'une fausse
+alerte. On choisit donc le seuil (au lieu de 0,5 par défaut) pour détecter au moins
+97 % des phishings en validation croisée sur le train, puis on le vérifie sur le test.
 """
 
 # %% 1. Imports et données
@@ -20,8 +25,8 @@ import pandas as pd
 import matplotlib
 import matplotlib.pyplot as plt
 import seaborn as sns
-from sklearn.model_selection import (train_test_split, StratifiedKFold,
-                                     cross_validate, GridSearchCV)
+from sklearn.model_selection import (StratifiedKFold, cross_validate,
+                                     cross_val_predict, GridSearchCV)
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.metrics import (accuracy_score, precision_score, recall_score, f1_score,
@@ -35,17 +40,17 @@ os.chdir(ICI)
 os.makedirs("figures", exist_ok=True)
 sns.set_theme(style="whitegrid")
 
-# Codage UCI : Result = -1 -> phishing, 1 -> légitime
-CODE_PHISHING = -1
-df = pd.read_csv(os.path.join(ICI, "..", "data", "phishing_uci.csv"))
-n_avant = len(df)
-df = df.drop_duplicates().reset_index(drop=True)
-print(f"{n_avant} lignes -> {len(df)} après suppression des doublons")
-
-X = df.drop(columns="Result")
-y = (df["Result"] == CODE_PHISHING).astype(int)   # 1 = phishing
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, stratify=y, random_state=42)
+# Fichiers du Data Engineer (label : 1 = phishing, 0 = légitime)
+DONNEES = os.path.join(ICI, "..", "data", "processed")
+train = pd.read_parquet(os.path.join(DONNEES, "train.parquet"))
+test = pd.read_parquet(os.path.join(DONNEES, "test.parquet"))
+X_train, y_train = train.drop(columns="label"), train["label"]
+X_test, y_test = test[X_train.columns], test["label"]
+X = pd.concat([X_train, X_test], ignore_index=True)
+y = pd.concat([y_train, y_test], ignore_index=True)
+print(f"Train : {len(X_train)} sites · Test : {len(X_test)} sites · "
+      f"{y_train.mean():.1%} / {y_test.mean():.1%} de phishing")
+RAPPEL_VISE = 0.97
 
 # %% 2. Comparaison de 4 modèles en validation croisée stratifiée (5 plis)
 modeles = {
@@ -87,22 +92,43 @@ recherche.fit(X_train, y_train)
 modele_final = recherche.best_estimator_
 print("Meilleur modèle :", meilleur, recherche.best_params_)
 
-# %% 4. Évaluation sur le jeu de test (jamais vu pendant l'entraînement)
-y_pred = modele_final.predict(X_test)
+# %% 4. Choix du seuil de décision (sur le train uniquement, en validation croisée)
+# Probabilités "hors pli" : chaque site du train est prédit par un modèle qui ne l'a pas vu.
+proba_oof = cross_val_predict(modele_final, X_train, y_train, cv=cv,
+                              method="predict_proba", n_jobs=-1)[:, 1]
+seuils = np.round(np.arange(0.05, 0.951, 0.01), 2)
+rappels = np.array([recall_score(y_train, proba_oof >= s) for s in seuils])
+# le seuil le plus haut (donc le moins de fausses alertes) qui atteint le rappel visé
+seuil = float(seuils[rappels >= RAPPEL_VISE].max()) if (rappels >= RAPPEL_VISE).any() else 0.5
+print(f"Seuil choisi : {seuil:.2f} (rappel en validation croisée >= {RAPPEL_VISE:.0%})")
+
+# %% 5. Évaluation sur le jeu de test (jamais vu pendant l'entraînement)
 y_proba = modele_final.predict_proba(X_test)[:, 1]
-mc = confusion_matrix(y_test, y_pred)
+
+
+def mesures(seuil_decision):
+    y_pred = (y_proba >= seuil_decision).astype(int)
+    return {
+        "Exactitude": accuracy_score(y_test, y_pred),
+        "Précision": precision_score(y_test, y_pred),
+        "Rappel": recall_score(y_test, y_pred),
+        "F1": f1_score(y_test, y_pred),
+        "AUC": roc_auc_score(y_test, y_proba),
+        "matrice_confusion": confusion_matrix(y_test, y_pred).tolist(),
+    }
+
+
+au_seuil = mesures(seuil)
+mc = np.array(au_seuil["matrice_confusion"])
 metriques = {
     "modele": meilleur,
     "parametres": {k: (v if v is None or isinstance(v, (int, float, str)) else str(v))
                    for k, v in recherche.best_params_.items()},
-    "Exactitude": accuracy_score(y_test, y_pred),
-    "Précision": precision_score(y_test, y_pred),
-    "Rappel": recall_score(y_test, y_pred),
-    "F1": f1_score(y_test, y_pred),
-    "AUC": roc_auc_score(y_test, y_proba),
-    "matrice_confusion": mc.tolist(),
+    "seuil": seuil,
+    **au_seuil,
+    "seuil_0_5": mesures(0.5),
+    "n_train": int(len(y_train)),
     "n_test": int(len(y_test)),
-    "n_lignes_uniques": int(len(df)),
 }
 print(json.dumps(metriques, indent=2, ensure_ascii=False))
 with open("metriques.json", "w", encoding="utf-8") as f:
@@ -111,7 +137,8 @@ with open("metriques.json", "w", encoding="utf-8") as f:
 plt.figure(figsize=(5, 4))
 sns.heatmap(mc, annot=True, fmt="d", cmap="Blues", cbar=False,
             xticklabels=["Légitime", "Phishing"], yticklabels=["Légitime", "Phishing"])
-plt.xlabel("Prédit"); plt.ylabel("Réel"); plt.title(f"Matrice de confusion — {meilleur}")
+plt.xlabel("Prédit"); plt.ylabel("Réel")
+plt.title(f"Matrice de confusion — {meilleur}, seuil {seuil:.2f}")
 plt.tight_layout(); plt.savefig("figures/matrice_confusion.png", dpi=150); plt.close()
 
 fig, ax = plt.subplots(1, 2, figsize=(11, 4.5))
@@ -121,7 +148,7 @@ PrecisionRecallDisplay.from_predictions(y_test, y_proba, ax=ax[1], name=meilleur
 ax[1].set_title("Précision-rappel")
 plt.tight_layout(); plt.savefig("figures/roc_precision_rappel.png", dpi=150); plt.close()
 
-# %% 5. Importance des variables (par permutation, sur le jeu de test)
+# %% 6. Importance des variables (par permutation, sur le jeu de test)
 perm = permutation_importance(modele_final, X_test, y_test, scoring="f1",
                               n_repeats=10, random_state=42, n_jobs=-1)
 imp = pd.Series(perm.importances_mean, index=X.columns).sort_values(ascending=False)
@@ -133,12 +160,12 @@ plt.title("Top 10 des variables (importance par permutation)")
 plt.xlabel("Baisse du F1 quand la variable est mélangée")
 plt.tight_layout(); plt.savefig("figures/importance_permutation.png", dpi=150); plt.close()
 
-# %% 6. Export du modèle final (réentraîné sur toutes les données uniques)
+# %% 7. Export du modèle final (réentraîné sur toutes les données uniques)
 modele_final.fit(X, y)
 joblib.dump(modele_final, "modele_final.pkl")
 print("Modèle exporté : scientist/modele_final.pkl")
 
-# %% 7. Modèle "URL seule" pour la démo du dashboard
+# %% 8. Modèle "URL seule" pour la démo du dashboard
 # Une URL collée ne donne que 9 des 30 indices (les autres demandent WHOIS, trafic,
 # contenu de la page). On entraîne donc un 2e modèle sur ces 9 indices, exporté
 # en .pkl pour le dashboard du Data Analyst.

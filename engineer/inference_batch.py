@@ -12,12 +12,22 @@ Sans argument : prédit sur data/exemple_nouveaux_sites.csv -> data/predictions.
 
 import os
 import sys
+import json
 import joblib
 import pandas as pd
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, ".."))
 MODELE = os.path.join(RACINE, "scientist", "modele_final.pkl")
+METRIQUES = os.path.join(RACINE, "scientist", "metriques.json")
+
+
+def seuil_decision():
+    """Seuil choisi par le Data Scientist (0,5 s'il n'est pas disponible)."""
+    if os.path.exists(METRIQUES):
+        with open(METRIQUES, encoding="utf-8") as f:
+            return float(json.load(f).get("seuil", 0.5))
+    return 0.5
 
 
 def predire(entree, sortie):
@@ -28,10 +38,12 @@ def predire(entree, sortie):
     if manquantes:
         raise SystemExit(f"Colonnes manquantes dans {entree} : {manquantes}")
     proba = modele.predict_proba(df[colonnes])[:, 1]
+    seuil = seuil_decision()
     df["proba_phishing"] = proba.round(4)
-    df["prediction"] = ["phishing" if p >= 0.5 else "légitime" for p in proba]
+    df["prediction"] = ["phishing" if p >= seuil else "légitime" for p in proba]
     df.to_csv(sortie, index=False)
-    print(f"{len(df)} sites traités, {int((proba >= 0.5).sum())} signalés phishing -> {sortie}")
+    print(f"{len(df)} sites traités (seuil {seuil:.2f}), "
+          f"{int((proba >= seuil).sum())} signalés phishing -> {sortie}")
 
 
 if __name__ == "__main__":

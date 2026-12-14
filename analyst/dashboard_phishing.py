@@ -146,8 +146,8 @@ def modele_complet(df):
         chemin_imp = os.path.join(DOSSIER_SCIENTIST, "importance_permutation.csv")
         if os.path.exists(chemin_imp):
             importances = pd.read_csv(chemin_imp, index_col=0)["importance"]
-        source = (f"Modèle final du Data Scientist : {m['modele']} "
-                  f"· jeu de test de {m['n_test']} sites uniques")
+        source = (f"Modèle final du Data Scientist : {m['modele']} · seuil de décision "
+                  f"{m.get('seuil', 0.5):.2f} · jeu de test de {m['n_test']} sites uniques")
         return source, metriques, mc, importances
 
     d = df.drop_duplicates(subset=[c for c in df.columns if c != "est_phishing"])
@@ -216,12 +216,27 @@ def modele_complet_pkl():
 
 @st.cache_data
 def jeu_de_test(df):
-    """Même découpage que le Data Scientist : doublons supprimés, 20 % de test, graine 42."""
+    """Le jeu de test préparé par le Data Engineer (data/processed/test.parquet),
+    le même que celui sur lequel le Data Scientist a évalué le modèle."""
+    chemin = os.path.join(ICI, "..", "data", "processed", "test.parquet")
+    if os.path.exists(chemin):
+        test = pd.read_parquet(chemin)
+        return test.drop(columns="label").reset_index(drop=True), test["label"].reset_index(drop=True)
     d = df.drop(columns="est_phishing").drop_duplicates().reset_index(drop=True)
     X = d.drop(columns="Result")
     y = (d["Result"] == CODE_PHISHING).astype(int)
     _, X_te, _, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
     return X_te.reset_index(drop=True), y_te.reset_index(drop=True)
+
+
+@st.cache_data
+def seuil_decision():
+    """Seuil choisi par le Data Scientist pour détecter au moins 97 % des phishings."""
+    chemin = os.path.join(DOSSIER_SCIENTIST, "metriques.json")
+    if os.path.exists(chemin):
+        with open(chemin, encoding="utf-8") as f:
+            return float(json.load(f).get("seuil", 0.5))
+    return 0.5
 
 
 # ---------------------------------------------------------------- Interface
@@ -283,7 +298,9 @@ with onglet4:
     else:
         X_te, y_te = jeu_de_test(df)
         st.write(f"Le modèle final du Data Scientist (XGBoost, 30 variables) sur les "
-                 f"{len(X_te)} sites du jeu de test, qu'il n'a jamais vus.")
+                 f"{len(X_te)} sites du jeu de test, qu'il n'a jamais vus. Alerte dès que "
+                 f"le score dépasse {seuil_decision():.0%} : on préfère quelques fausses "
+                 f"alertes à un phishing raté.")
         if "site" not in st.session_state:
             st.session_state.site = 0
         c1, c2 = st.columns([3, 1])
@@ -295,12 +312,14 @@ with onglet4:
                                 key="site", step=1)
         x = X_te.iloc[[i]][list(modele.feature_names_in_)]
         proba = float(modele.predict_proba(x)[0, 1])
+        seuil = seuil_decision()
         verite = "Phishing" if y_te.iloc[i] == 1 else "Légitime"
-        if proba >= 0.5:
+        if proba >= seuil:
             st.error(f"🚨 **PHISHING** — confiance {proba:.0%}  ·  réalité : {verite}")
         else:
             st.success(f"✅ **LÉGITIME** — confiance {1 - proba:.0%}  ·  réalité : {verite}")
-        st.progress(proba, text=f"Score de risque : {proba:.0%}")
+        st.progress(proba, text=f"Score de risque : {proba:.0%} "
+                                f"(alerte à partir de {seuil:.0%})")
 
         st.subheader("Les indices qui pèsent le plus")
         chemin_imp = os.path.join(DOSSIER_SCIENTIST, "importance_permutation.csv")
