@@ -1,0 +1,57 @@
+{
+  "modele": "XGBoost",
+  "parametres": {
+    "learning_rate": 0.05,
+    "max_depth": 6,
+    "n_estimators": 600
+  },
+  "seuil": 0.27,
+  "Exactitude": 0.9443969204448246,
+  "Précision": 0.9338709677419355,
+  "Rappel": 0.9601990049751243,
+  "F1": 0.946852003270646,
+  "AUC": 0.9910591330743221,
+  "matrice_confusion": [
+    [
+      525,
+      41
+    ],
+    [
+      24,
+      579
+    ]
+  ],
+  "seuil_0_5": {
+    "Exactitude": 0.951240376390077,
+    "Précision": 0.9627118644067797,
+    "Rappel": 0.9419568822553898,
+    "F1": 0.9522212908633697,
+    "AUC": 0.9910591330743221,
+    "matrice_confusion": [
+      [
+        544,
+        22
+      ],
+      [
+        35,
+        568
+      ]
+    ]
+  },
+  "n_train": 4680,
+  "n_test": 1169,
+  "modele_url": {
+    "variables": [
+      "having_IP_Address",
+      "URL_Length",
+      "Shortining_Service",
+      "having_At_Symbol",
+      "double_slash_redirecting",
+      "having_Sub_Domain",
+      "SSLfinal_State",
+      "port",
+      "HTTPS_token"
+    ],
+    "Exactitude": 0.8973481608212147
+  }
+}

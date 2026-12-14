@@ -1,0 +1,4 @@
+modele,auc_cv,duree_s
+Random Forest (MLlib),0.9889,115.6
+Gradient-Boosted Trees (MLlib),0.9886,478.8
+Régression logistique (MLlib),0.9761,22.3

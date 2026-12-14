@@ -1,0 +1,21 @@
+# PhishGuard - bibliothèques nécessaires
+# Installer : pip install -r requirements.txt
+#
+# Bornes de versions compatibles. Le projet a été testé avec les versions entre
+# parenthèses (Python 3.13) et sous Windows / Anaconda avec scikit-learn 1.8.
+# Les modèles .pkl dépendent des versions de scikit-learn et XGBoost : après une
+# installation, relancer « python run_pipeline.py » (ou relancer_tout.bat) pour
+# les recréer avec les versions de la machine.
+
+pandas>=2.0,<4          # (3.0.5)
+numpy>=1.26,<3          # (2.5.3)
+scikit-learn>=1.5,<2    # (1.9.1 et 1.8.0)
+xgboost>=2.0,<4         # (3.4.1)
+matplotlib>=3.8,<4      # (3.11.2)
+seaborn>=0.13,<1        # (0.13.2)
+joblib>=1.3,<2          # (1.6.0)
+pyarrow>=14             # (26.0.1)
+streamlit>=1.35,<2      # (1.68.0)
+pyspark>=3.5,<5         # (4.3.0) - demande Java 17
+ucimlrepo>=0.0.7        # seulement si data/Training Dataset.arff est absent
+nbformat>=5.9           # pour ouvrir les notebooks
