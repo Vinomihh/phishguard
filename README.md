@@ -25,6 +25,8 @@ Données : UCI Machine Learning Repository (fichiers d'origine dans `data/`), «
 pip install -r requirements.txt
 ```
 
+Versions testées : Python 3.13, pandas 3.0, numpy 2.5, scikit-learn 1.9 (et 1.8), xgboost 3.4, streamlit 1.68, pyspark 4.3. Les fichiers `.pkl` dépendent de la version de scikit-learn : après installation, lancer `python run_pipeline.py` (ou `relancer_tout.bat`) pour les recréer.
+
 PySpark demande Java 17 (`JAVA_HOME`). Les `.bat` l'utilisent automatiquement s'il est dans `%USERPROFILE%\.jdks\temurin-17*`. Sans Java, les étapes Spark sont sautées et le reste tourne.
 
 ## Tout relancer en une commande
@@ -52,14 +54,16 @@ streamlit run analyst/dashboard_phishing.py
 ## Résultats clés
 
 - 11 055 lignes dont **5 206 doublons** : supprimés avant le découpage train/test, sinon les scores sont gonflés.
-- Modèle final : **XGBoost** (learning_rate 0.05, max_depth 4, 600 arbres).
-- Sur 1 170 sites de test uniques : exactitude 95,1 %, précision 96,0 %, rappel 94,5 %, F1 95,2 %, AUC 0,993.
-- Avec Spark MLlib : les modèles à arbres (Random Forest et Gradient-Boosted Trees, au coude à coude) atteignent une AUC de 0,992 sur le jeu de test.
-- Indices les plus importants : `URL_of_Anchor`, `SSLfinal_State`, `web_traffic`, `Prefix_Suffix`.
+- Découpage train/test reproductible fait par le pipeline Spark (hachage des lignes, 80/20 stratifié) : 4 680 sites d'entraînement, 1 169 de test, dans `data/processed/*.parquet`. Le Data Scientist lit ces fichiers.
+- Modèle final : **XGBoost** (learning_rate 0.05, max_depth 6, 600 arbres), meilleur des 4 modèles en validation croisée (F1 95,1 %, AUC 0,992).
+- Seuil de décision **0,27** au lieu de 0,5, choisi en validation croisée pour détecter au moins 97 % des phishings (rater un phishing coûte plus cher qu'une fausse alerte).
+- Sur les 1 169 sites de test, au seuil 0,27 : exactitude 94,4 %, précision 93,4 %, **rappel 96,0 %**, F1 94,7 %, AUC 0,991 (24 phishings manqués sur 603, 41 fausses alertes sur 566). Au seuil 0,5 on aurait eu 35 phishings manqués.
+- Avec Spark MLlib, sur le même découpage : les modèles à arbres devancent la régression logistique (AUC en CV : RF 0,989, LR 0,976).
+- Indices les plus importants : `URL_of_Anchor`, `SSLfinal_State`, `Prefix_Suffix`, `web_traffic`.
 
 ## Limites
 
 - Données anciennes ; le phishing a évolué depuis.
-- La démo « coller une URL » utilise un modèle à 9 indices lisibles dans l'URL (exactitude 87,5 %) ;
+- La démo « coller une URL » utilise un modèle à 9 indices lisibles dans l'URL (exactitude 89,7 %, contre 94,4 % pour le modèle complet) ;
   les autres indices demandent WHOIS, trafic, contenu de la page.
 - Dans ce jeu, aucun site sans tiret dans le domaine n'est du phishing : biais exclu du modèle URL.
