@@ -1,0 +1,36 @@
+{
+  "modele": "Gradient-Boosted Trees (MLlib)",
+  "Exactitude": 0.947227191413238,
+  "Précision": 0.9630281690140845,
+  "Rappel": 0.935042735042735,
+  "F1": 0.9488291413703384,
+  "AUC": 0.9918715222655171,
+  "matrice_confusion": [
+    [
+      512,
+      21
+    ],
+    [
+      38,
+      547
+    ]
+  ],
+  "n_test": 1118,
+  "comparaison_cv": [
+    {
+      "modele": "Gradient-Boosted Trees (MLlib)",
+      "auc_cv": 0.9895896956507784,
+      "duree_s": 394.1
+    },
+    {
+      "modele": "Random Forest (MLlib)",
+      "auc_cv": 0.9895252297913045,
+      "duree_s": 92.5
+    },
+    {
+      "modele": "Régression logistique (MLlib)",
+      "auc_cv": 0.9755201985218783,
+      "duree_s": 19.0
+    }
+  ]
+}

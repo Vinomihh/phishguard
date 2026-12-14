@@ -1,0 +1,12 @@
+{
+  "lignes_brutes": 11055,
+  "lignes_uniques": 5849,
+  "doublons_supprimes": 5206,
+  "variables": 30,
+  "valeurs_manquantes": 0,
+  "valeurs_hors_domaine": 0,
+  "train": 4731,
+  "test": 1118,
+  "taux_phishing_train": 0.5145,
+  "taux_phishing_test": 0.5233
+}

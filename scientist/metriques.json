@@ -1,0 +1,39 @@
+{
+  "modele": "XGBoost",
+  "parametres": {
+    "learning_rate": 0.05,
+    "max_depth": 4,
+    "n_estimators": 600
+  },
+  "Exactitude": 0.9512820512820512,
+  "Précision": 0.9596638655462185,
+  "Rappel": 0.945364238410596,
+  "F1": 0.9524603836530442,
+  "AUC": 0.9931580979570824,
+  "matrice_confusion": [
+    [
+      542,
+      24
+    ],
+    [
+      33,
+      571
+    ]
+  ],
+  "n_test": 1170,
+  "n_lignes_uniques": 5849,
+  "modele_url": {
+    "variables": [
+      "having_IP_Address",
+      "URL_Length",
+      "Shortining_Service",
+      "having_At_Symbol",
+      "double_slash_redirecting",
+      "having_Sub_Domain",
+      "SSLfinal_State",
+      "port",
+      "HTTPS_token"
+    ],
+    "Exactitude": 0.8752136752136752
+  }
+}
